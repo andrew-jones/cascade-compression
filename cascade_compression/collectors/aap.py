@@ -160,7 +160,14 @@ class AAPCollector:
         try:
             import psycopg2
             self._conn = psycopg2.connect(self._db_url)
-            self._conn.set_session(readonly=True)
+            # autocommit=True is required here: without it, psycopg2 leaves the
+            # connection's first statement inside an open transaction that is
+            # never committed by anything in this collector. Because this
+            # connection is reused for the collector's entire lifetime, that
+            # transaction (and any locks it acquired) would otherwise be held
+            # indefinitely, which can block unrelated DDL (e.g. AAP's job-event
+            # partition cleanup) and cascade into exhausting the connection pool.
+            self._conn.set_session(readonly=True, autocommit=True)
             log.info("AAP collector connected to %s", AAP_DB_HOST)
             return self._conn
         except Exception as e:
